@@ -1,7 +1,17 @@
 #include <QDebug>
+#include <QDialog>
+#include <QDialogButtonBox>
+#include <QDir>
+#include <QDoubleSpinBox>
+#include <QFileDialog>
+#include <QFileInfo>
+#include <QFormLayout>
 #include <QHideEvent>
+#include <QMessageBox>
 #include <QMouseEvent>
+#include <QSettings>
 #include <QShowEvent>
+#include <QSpinBox>
 
 #include "iconhelper.h"
 #include "toolform.h"
@@ -9,8 +19,13 @@
 #include "videoform.h"
 #include "../groupcontroller/groupcontroller.h"
 
+namespace {
+const char *kSettingsGroup = "touchScript";
+} // namespace
+
 ToolForm::ToolForm(QWidget *adsorbWidget, AdsorbPositions adsorbPos) : MagneticWidget(adsorbWidget, adsorbPos), ui(new Ui::ToolForm)
 {
+    m_adsorbWidget = adsorbWidget;
     ui->setupUi(this);
     setWindowFlags(windowFlags() | Qt::FramelessWindowHint);
     //setWindowFlags(windowFlags() & ~Qt::WindowMinMaxButtonsHint);
@@ -56,6 +71,9 @@ void ToolForm::updateCameraMode()
     ui->homeBtn->setVisible(!camera);
     ui->returnBtn->setVisible(!camera);
     ui->clipboardBtn->setVisible(!camera);
+    ui->recordBtn->setVisible(!camera);
+    ui->replayBtn->setVisible(!camera);
+    ui->touchScriptCfgBtn->setVisible(!camera);
     ui->cameraTorchBtn->setVisible(camera);
     ui->cameraZoomOutBtn->setVisible(camera);
     ui->cameraZoomInBtn->setVisible(camera);
@@ -81,6 +99,9 @@ void ToolForm::initStyle()
     IconHelper::Instance()->SetIcon(ui->touchBtn, QChar(0xf111), 15);
     IconHelper::Instance()->SetIcon(ui->groupControlBtn, QChar(0xf0c0), 15);
     IconHelper::Instance()->SetIcon(ui->clipboardBtn, QChar(0xf0c5), 15);
+    IconHelper::Instance()->SetIcon(ui->recordBtn, QChar(0xf03d), 15);
+    IconHelper::Instance()->SetIcon(ui->replayBtn, QChar(0xf04b), 15);
+    IconHelper::Instance()->SetIcon(ui->touchScriptCfgBtn, QChar(0xf013), 15);
     IconHelper::Instance()->SetIcon(ui->cameraTorchBtn, QChar(0xf0eb), 15);
     IconHelper::Instance()->SetIcon(ui->cameraZoomOutBtn, QChar(0xf010), 15);
     IconHelper::Instance()->SetIcon(ui->cameraZoomInBtn, QChar(0xf00e), 15);
@@ -314,4 +335,180 @@ void ToolForm::on_clipboardBtn_clicked()
         return;
     }
     device->requestDeviceClipboard();
+}
+QSize ToolForm::videoFrameSize() const
+{
+    auto vf = qobject_cast<VideoForm *>(m_adsorbWidget.data());
+    return vf ? vf->frameSize() : QSize();
+}
+
+qsc::TouchReplayOptions ToolForm::loadReplayOptions() const
+{
+    QSettings s;
+    qsc::TouchReplayOptions opt;
+    opt.sigmaPx = s.value(kSettingsGroup "/sigma", opt.sigmaPx).toDouble();
+    opt.delayFactorMin = s.value(kSettingsGroup "/delayFactorMin", opt.delayFactorMin).toDouble();
+    opt.delayFactorMax = s.value(kSettingsGroup "/delayFactorMax", opt.delayFactorMax).toDouble();
+    opt.extraDelayMaxMs = s.value(kSettingsGroup "/extraDelayMaxMs", opt.extraDelayMaxMs).toInt();
+    opt.seed = s.value(kSettingsGroup "/seed", 0).toUInt();
+    return opt;
+}
+
+void ToolForm::saveReplayOptions(const qsc::TouchReplayOptions &options) const
+{
+    QSettings s;
+    s.setValue(kSettingsGroup "/sigma", options.sigmaPx);
+    s.setValue(kSettingsGroup "/delayFactorMin", options.delayFactorMin);
+    s.setValue(kSettingsGroup "/delayFactorMax", options.delayFactorMax);
+    s.setValue(kSettingsGroup "/extraDelayMaxMs", options.extraDelayMaxMs);
+    s.setValue(kSettingsGroup "/seed", options.seed);
+}
+
+void ToolForm::ensureStateSignalConnected()
+{
+    if (m_stateSignalConnected) {
+        return;
+    }
+    auto device = qsc::IDeviceManage::getInstance().getDevice(m_serial);
+    if (!device) {
+        return;
+    }
+    connect(device, &qsc::IDevice::touchScriptStateChanged, this, &ToolForm::onTouchScriptStateChanged);
+    m_stateSignalConnected = true;
+}
+
+void ToolForm::onTouchScriptStateChanged(bool recording, bool replaying)
+{
+    ui->recordBtn->setStyleSheet(recording ? "color: red" : "");
+    ui->recordBtn->setToolTip(recording ? tr("stop recording") : tr("record touch script: click to start/stop"));
+    ui->replayBtn->setStyleSheet(replaying ? "color: red" : "");
+    ui->replayBtn->setToolTip(replaying ? tr("stop replay") : tr("replay touch script (randomized): click to play/stop"));
+}
+
+void ToolForm::on_recordBtn_clicked()
+{
+    auto device = qsc::IDeviceManage::getInstance().getDevice(m_serial);
+    if (!device) {
+        return;
+    }
+    ensureStateSignalConnected();
+
+    if (device->isTouchReplaying()) {
+        QMessageBox::information(this, tr("record touch script"), tr("Replay is running, stop it first."));
+        return;
+    }
+
+    if (!device->isTouchRecording()) {
+        const QSize frameSize = videoFrameSize();
+        if (frameSize.isEmpty()) {
+            QMessageBox::information(this, tr("record touch script"), tr("Video is not ready yet."));
+            return;
+        }
+        if (!device->startTouchRecord(frameSize)) {
+            QMessageBox::warning(this, tr("record touch script"), tr("Failed to start recording."));
+            return;
+        }
+        onTouchScriptStateChanged(true, false);
+    } else {
+        const QString path = device->stopTouchRecord();
+        onTouchScriptStateChanged(false, false);
+        if (path.isEmpty()) {
+            QMessageBox::information(this, tr("record touch script"), tr("No touch events were captured."));
+        } else {
+            QSettings().setValue(kSettingsGroup "/lastFile", path);
+            QMessageBox::information(this, tr("record touch script"), tr("Saved:/n%1").arg(path));
+        }
+    }
+}
+
+void ToolForm::on_replayBtn_clicked()
+{
+    auto device = qsc::IDeviceManage::getInstance().getDevice(m_serial);
+    if (!device) {
+        return;
+    }
+    ensureStateSignalConnected();
+
+    if (device->isTouchReplaying()) {
+        device->stopTouchReplay();
+        onTouchScriptStateChanged(false, false);
+        return;
+    }
+    if (device->isTouchRecording()) {
+        QMessageBox::information(this, tr("replay touch script"), tr("Recording is in progress, stop it first."));
+        return;
+    }
+
+    QSettings settings;
+    const QString last = settings.value(kSettingsGroup "/lastFile").toString();
+    const QString startDir = last.isEmpty() ? QDir::homePath() : QFileInfo(last).path();
+    const QString path = QFileDialog::getOpenFileName(this, tr("Select touch script"), startDir, tr("Touch script (*.json)"));
+    if (path.isEmpty()) {
+        return;
+    }
+
+    if (!device->replayTouchScript(path, loadReplayOptions())) {
+        QMessageBox::warning(this, tr("replay touch script"), tr("Failed to start replay:/n%1").arg(path));
+        return;
+    }
+    settings.setValue(kSettingsGroup "/lastFile", path);
+    onTouchScriptStateChanged(false, true);
+}
+
+void ToolForm::on_touchScriptCfgBtn_clicked()
+{
+    qsc::TouchReplayOptions opt = loadReplayOptions();
+
+    QDialog dlg(this);
+    dlg.setWindowTitle(tr("Random replay settings"));
+    auto *form = new QFormLayout(&dlg);
+
+    auto *sigma = new QDoubleSpinBox(&dlg);
+    sigma->setRange(0.0, 200.0);
+    sigma->setDecimals(1);
+    sigma->setSingleStep(1.0);
+    sigma->setSuffix(tr(" px"));
+    sigma->setValue(opt.sigmaPx);
+    sigma->setToolTip(tr("Gaussian position jitter per gesture (0 = exact position)"));
+
+    auto *factorMin = new QDoubleSpinBox(&dlg);
+    factorMin->setRange(0.1, 5.0);
+    factorMin->setSingleStep(0.05);
+    factorMin->setValue(opt.delayFactorMin);
+
+    auto *factorMax = new QDoubleSpinBox(&dlg);
+    factorMax->setRange(0.1, 5.0);
+    factorMax->setSingleStep(0.05);
+    factorMax->setValue(opt.delayFactorMax);
+
+    auto *extra = new QSpinBox(&dlg);
+    extra->setRange(0, 5000);
+    extra->setSuffix(tr(" ms"));
+    extra->setValue(opt.extraDelayMaxMs);
+    extra->setToolTip(tr("Extra random delay added to each event interval"));
+
+    auto *seed = new QSpinBox(&dlg);
+    seed->setRange(0, 2147483647);
+    seed->setValue(static_cast<int>(opt.seed));
+    seed->setToolTip(tr("Random seed, 0 = different every replay"));
+
+    form->addRow(tr("Position jitter (sigma)"), sigma);
+    form->addRow(tr("Delay factor min"), factorMin);
+    form->addRow(tr("Delay factor max"), factorMax);
+    form->addRow(tr("Extra random delay"), extra);
+    form->addRow(tr("Random seed (0 = random)"), seed);
+
+    auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dlg);
+    connect(buttons, &QDialogButtonBox::accepted, &dlg, &QDialog::accept);
+    connect(buttons, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
+    form->addRow(buttons);
+
+    if (dlg.exec() == QDialog::Accepted) {
+        opt.sigmaPx = sigma->value();
+        opt.delayFactorMin = factorMin->value();
+        opt.delayFactorMax = factorMax->value();
+        opt.extraDelayMaxMs = extra->value();
+        opt.seed = static_cast<quint32>(seed->value());
+        saveReplayOptions(opt);
+    }
 }

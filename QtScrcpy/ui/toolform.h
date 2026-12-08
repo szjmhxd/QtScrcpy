@@ -53,11 +53,20 @@ private slots:
     void on_groupControlBtn_clicked();
     void on_openScreenBtn_clicked();
     void on_clipboardBtn_clicked();
+    void on_recordBtn_clicked();
+    void on_replayBtn_clicked();
+    void on_touchScriptCfgBtn_clicked();
+    void onTouchScriptStateChanged(bool recording, bool replaying);
 
 private:
     void initStyle();
     void updateGroupControl();
     void updateCameraMode();
+    // 触控脚本辅助
+    QSize videoFrameSize() const;
+    qsc::TouchReplayOptions loadReplayOptions() const;
+    void saveReplayOptions(const qsc::TouchReplayOptions &options) const;
+    void ensureStateSignalConnected();
 
 private:
     Ui::ToolForm *ui;
@@ -66,6 +75,8 @@ private:
     bool m_showTouch = false;
     bool m_cameraTorch = false;
     bool m_isHost = false;
+    QPointer<QWidget> m_adsorbWidget;
+    bool m_stateSignalConnected = false;
 };
 
 #endif // TOOLFORM_H

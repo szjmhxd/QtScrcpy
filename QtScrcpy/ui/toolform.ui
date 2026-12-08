@@ -41,6 +41,36 @@
     </widget>
    </item>
    <item>
+    <widget class="QPushButton" name="recordBtn">
+     <property name="toolTip">
+      <string>record touch script: click to start/stop</string>
+     </property>
+     <property name="text">
+      <string/>
+     </property>
+    </widget>
+   </item>
+   <item>
+    <widget class="QPushButton" name="replayBtn">
+     <property name="toolTip">
+      <string>replay touch script (randomized): click to play/stop</string>
+     </property>
+     <property name="text">
+      <string/>
+     </property>
+    </widget>
+   </item>
+   <item>
+    <widget class="QPushButton" name="touchScriptCfgBtn">
+     <property name="toolTip">
+      <string>random replay settings (jitter / delay)</string>
+     </property>
+     <property name="text">
+      <string/>
+     </property>
+    </widget>
+   </item>
+   <item>
     <spacer name="verticalSpacer">
      <property name="orientation">
       <enum>Qt::Vertical</enum>
