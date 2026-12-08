@@ -19,9 +19,8 @@
 #include "videoform.h"
 #include "../groupcontroller/groupcontroller.h"
 
-namespace {
-const char *kSettingsGroup = "touchScript";
-} // namespace
+// 必须是宏：需要与 "/xxx" 做字符串字面量拼接
+#define TOUCH_SCRIPT_SETTINGS "touchScript"
 
 ToolForm::ToolForm(QWidget *adsorbWidget, AdsorbPositions adsorbPos) : MagneticWidget(adsorbWidget, adsorbPos), ui(new Ui::ToolForm)
 {
@@ -346,22 +345,22 @@ qsc::TouchReplayOptions ToolForm::loadReplayOptions() const
 {
     QSettings s;
     qsc::TouchReplayOptions opt;
-    opt.sigmaPx = s.value(kSettingsGroup "/sigma", opt.sigmaPx).toDouble();
-    opt.delayFactorMin = s.value(kSettingsGroup "/delayFactorMin", opt.delayFactorMin).toDouble();
-    opt.delayFactorMax = s.value(kSettingsGroup "/delayFactorMax", opt.delayFactorMax).toDouble();
-    opt.extraDelayMaxMs = s.value(kSettingsGroup "/extraDelayMaxMs", opt.extraDelayMaxMs).toInt();
-    opt.seed = s.value(kSettingsGroup "/seed", 0).toUInt();
+    opt.sigmaPx = s.value(TOUCH_SCRIPT_SETTINGS "/sigma", opt.sigmaPx).toDouble();
+    opt.delayFactorMin = s.value(TOUCH_SCRIPT_SETTINGS "/delayFactorMin", opt.delayFactorMin).toDouble();
+    opt.delayFactorMax = s.value(TOUCH_SCRIPT_SETTINGS "/delayFactorMax", opt.delayFactorMax).toDouble();
+    opt.extraDelayMaxMs = s.value(TOUCH_SCRIPT_SETTINGS "/extraDelayMaxMs", opt.extraDelayMaxMs).toInt();
+    opt.seed = s.value(TOUCH_SCRIPT_SETTINGS "/seed", 0).toUInt();
     return opt;
 }
 
 void ToolForm::saveReplayOptions(const qsc::TouchReplayOptions &options) const
 {
     QSettings s;
-    s.setValue(kSettingsGroup "/sigma", options.sigmaPx);
-    s.setValue(kSettingsGroup "/delayFactorMin", options.delayFactorMin);
-    s.setValue(kSettingsGroup "/delayFactorMax", options.delayFactorMax);
-    s.setValue(kSettingsGroup "/extraDelayMaxMs", options.extraDelayMaxMs);
-    s.setValue(kSettingsGroup "/seed", options.seed);
+    s.setValue(TOUCH_SCRIPT_SETTINGS "/sigma", options.sigmaPx);
+    s.setValue(TOUCH_SCRIPT_SETTINGS "/delayFactorMin", options.delayFactorMin);
+    s.setValue(TOUCH_SCRIPT_SETTINGS "/delayFactorMax", options.delayFactorMax);
+    s.setValue(TOUCH_SCRIPT_SETTINGS "/extraDelayMaxMs", options.extraDelayMaxMs);
+    s.setValue(TOUCH_SCRIPT_SETTINGS "/seed", options.seed);
 }
 
 void ToolForm::ensureStateSignalConnected()
@@ -415,7 +414,7 @@ void ToolForm::on_recordBtn_clicked()
         if (path.isEmpty()) {
             QMessageBox::information(this, tr("record touch script"), tr("No touch events were captured."));
         } else {
-            QSettings().setValue(kSettingsGroup "/lastFile", path);
+            QSettings().setValue(TOUCH_SCRIPT_SETTINGS "/lastFile", path);
             QMessageBox::information(this, tr("record touch script"), tr("Saved:/n%1").arg(path));
         }
     }
@@ -440,7 +439,7 @@ void ToolForm::on_replayBtn_clicked()
     }
 
     QSettings settings;
-    const QString last = settings.value(kSettingsGroup "/lastFile").toString();
+    const QString last = settings.value(TOUCH_SCRIPT_SETTINGS "/lastFile").toString();
     const QString startDir = last.isEmpty() ? QDir::homePath() : QFileInfo(last).path();
     const QString path = QFileDialog::getOpenFileName(this, tr("Select touch script"), startDir, tr("Touch script (*.json)"));
     if (path.isEmpty()) {
@@ -451,7 +450,7 @@ void ToolForm::on_replayBtn_clicked()
         QMessageBox::warning(this, tr("replay touch script"), tr("Failed to start replay:/n%1").arg(path));
         return;
     }
-    settings.setValue(kSettingsGroup "/lastFile", path);
+    settings.setValue(TOUCH_SCRIPT_SETTINGS "/lastFile", path);
     onTouchScriptStateChanged(false, true);
 }
 
