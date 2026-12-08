@@ -75,7 +75,9 @@ jobs:
           curl -fsSL -o core.zip "https://api.github.com/repos/${GITHUB_REPOSITORY_OWNER}/QtScrcpyCore/zipball/pinch-zoom" -H "Accept: application/vnd.github+json" -H "Authorization: Bearer ${GITHUB_TOKEN}"
           rm -rf QtScrcpy/QtScrcpyCore && mkdir -p QtScrcpy/QtScrcpyCore
           mkdir coretmp && unzip -q core.zip -d coretmp
-          cp -a coretmp/QtScrcpyCore-*/. QtScrcpy/QtScrcpyCore/
+          srcdir=$(find coretmp -mindepth 1 -maxdepth 1 -type d | head -n 1)
+          test -n "$srcdir"
+          cp -a "$srcdir"/. QtScrcpy/QtScrcpyCore/
           rm -rf coretmp core.zip
           grep -c sendVirtualFingerEvent QtScrcpy/QtScrcpyCore/src/device/controller/inputconvert/inputconvertnormal.cpp
           echo 9.9.9 > QtScrcpy/appversion
