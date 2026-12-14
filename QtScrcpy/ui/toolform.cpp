@@ -350,6 +350,8 @@ qsc::TouchReplayOptions ToolForm::loadReplayOptions() const
     opt.delayFactorMax = s.value(TOUCH_SCRIPT_SETTINGS "/delayFactorMax", opt.delayFactorMax).toDouble();
     opt.extraDelayMaxMs = s.value(TOUCH_SCRIPT_SETTINGS "/extraDelayMaxMs", opt.extraDelayMaxMs).toInt();
     opt.seed = s.value(TOUCH_SCRIPT_SETTINGS "/seed", 0).toUInt();
+    opt.repeatClicks = s.value(TOUCH_SCRIPT_SETTINGS "/repeatClicks", opt.repeatClicks).toInt();
+    opt.repeatIntervalMs = s.value(TOUCH_SCRIPT_SETTINGS "/repeatIntervalMs", opt.repeatIntervalMs).toInt();
     return opt;
 }
 
@@ -361,6 +363,8 @@ void ToolForm::saveReplayOptions(const qsc::TouchReplayOptions &options) const
     s.setValue(TOUCH_SCRIPT_SETTINGS "/delayFactorMax", options.delayFactorMax);
     s.setValue(TOUCH_SCRIPT_SETTINGS "/extraDelayMaxMs", options.extraDelayMaxMs);
     s.setValue(TOUCH_SCRIPT_SETTINGS "/seed", options.seed);
+    s.setValue(TOUCH_SCRIPT_SETTINGS "/repeatClicks", options.repeatClicks);
+    s.setValue(TOUCH_SCRIPT_SETTINGS "/repeatIntervalMs", options.repeatIntervalMs);
 }
 
 void ToolForm::ensureStateSignalConnected()
@@ -491,11 +495,24 @@ void ToolForm::on_touchScriptCfgBtn_clicked()
     seed->setValue(static_cast<int>(opt.seed));
     seed->setToolTip(tr("Random seed, 0 = different every replay"));
 
+    auto *repeatClicks = new QSpinBox(&dlg);
+    repeatClicks->setRange(0, 20);
+    repeatClicks->setValue(opt.repeatClicks);
+    repeatClicks->setToolTip(tr("Extra rapid clicks appended after every tap (0 = off)"));
+
+    auto *repeatInterval = new QSpinBox(&dlg);
+    repeatInterval->setRange(10, 2000);
+    repeatInterval->setSuffix(tr(" ms"));
+    repeatInterval->setValue(opt.repeatIntervalMs);
+    repeatInterval->setToolTip(tr("Fixed interval between extra clicks (not randomized)"));
+
     form->addRow(tr("Position jitter (sigma)"), sigma);
     form->addRow(tr("Delay factor min"), factorMin);
     form->addRow(tr("Delay factor max"), factorMax);
     form->addRow(tr("Extra random delay"), extra);
     form->addRow(tr("Random seed (0 = random)"), seed);
+    form->addRow(tr("Extra clicks per tap"), repeatClicks);
+    form->addRow(tr("Extra click interval"), repeatInterval);
 
     auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dlg);
     connect(buttons, &QDialogButtonBox::accepted, &dlg, &QDialog::accept);
@@ -508,6 +525,8 @@ void ToolForm::on_touchScriptCfgBtn_clicked()
         opt.delayFactorMax = factorMax->value();
         opt.extraDelayMaxMs = extra->value();
         opt.seed = static_cast<quint32>(seed->value());
+        opt.repeatClicks = repeatClicks->value();
+        opt.repeatIntervalMs = repeatInterval->value();
         saveReplayOptions(opt);
     }
 }
